@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sefer Torah 3D — Photorealistic Complete Torah Scroll</title>
+  <meta name="description" content="A photorealistic interactive 3D Sefer Torah containing the complete Five Books of Moses (all 54 parshiyot) in Ashkenazi STAM scribal script with Hebrew voice reading." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2323120c'/><text x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-size='36' fill='%23dfb45e'>ת</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- Fullscreen WebGL Canvas Container -->
+  <div id="canvas-wrap" aria-label="Interactive 3D Sefer Torah Scene"></div>
+
+  <!-- Blocking Asset Load Gate (scene stays gated until all assets load; real Cancel & Retry) -->
+  <div id="load-gate" role="dialog" aria-modal="true" aria-labelledby="load-title">
+    <div class="load-card">
+      <div class="load-emblem" aria-hidden="true">כתר תורה</div>
+      <h1 id="load-title">Sefer Torah 3D</h1>
+      <p class="load-subtitle">The Complete Five Books of Moses · 54 Parshiyot · 42 Lines per Column</p>
+
+      <div class="load-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="load-progress-bar" class="load-progress-fill"></div>
+      </div>
+
+      <div class="load-status-row">
+        <span id="load-status-text">Initializing sanctuary assets…</span>
+        <span id="load-percent">0%</span>
+      </div>
+
+      <p id="load-error-msg" class="load-error hidden"></p>
+
+      <div class="load-actions">
+        <button id="btn-load-cancel" type="button" class="btn btn-secondary">Cancel</button>
+        <button id="btn-load-retry" type="button" class="btn btn-gold hidden">Retry Loading</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Interactive HUD (revealed once load gate completes) -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Header Bar -->
+    <header class="top-bar glass">
+      <div class="brand">
+        <span class="brand-he" lang="he" dir="rtl">ספר תורה</span>
+        <span class="brand-sep">·</span>
+        <span class="brand-en">Sefer Torah 3D</span>
+      </div>
+
+      <div id="location-pill" class="location-pill" title="Current scroll position">
+        <span id="loc-book-he" class="loc-he" lang="he" dir="rtl">בראשית</span>
+        <span id="loc-summary" class="loc-en">Genesis · Parshat Bereshit · 1:1 · Column 1</span>
+      </div>
+
+      <div class="top-controls">
+        <button id="btn-toggle-nav" type="button" class="btn btn-ghost active" title="Toggle Navigation Panel (N)">
+          <span class="icon">☰</span> Navigate
+        </button>
+        <div class="mode-switch" role="group" aria-label="Camera movement mode">
+          <button id="btn-mode-orbit" type="button" class="btn btn-seg active" title="Orbit around the scroll">Orbit</button>
+          <button id="btn-mode-walk" type="button" class="btn btn-seg" title="Walk freely with WASD / Arrow keys + drag look">Walk</button>
+        </div>
+        <select id="select-camera" class="select-compact" aria-label="Camera angle preset" title="Camera presets">
+          <option value="reading">Reading View</option>
+          <option value="hero">Bimah Hero</option>
+          <option value="closeup">Klaf Close-up</option>
+          <option value="ornaments">Silver Ornaments</option>
+          <option value="overhead">Overhead Scroll</option>
+        </select>
+      </div>
+    </header>
+
+    <!-- Walk Mode Hint Pill -->
+    <div id="walk-hint" class="walk-hint glass hidden">
+      <span><strong>Walk Mode:</strong> WASD / Arrows to move · Drag mouse to look · Q/E height · Esc or click Orbit to return</span>
+    </div>
+
+    <!-- Column Click Selection Toast -->
+    <div id="column-toast" class="column-toast glass hidden" aria-live="polite">
+      <div class="toast-header">
+        <span id="toast-col-title" class="toast-title">Column 1</span>
+        <button id="btn-toast-close" type="button" class="toast-close" aria-label="Close">×</button>
+      </div>
+      <div id="toast-col-meta" class="toast-meta">Genesis · Parshat Bereshit · 1:1 – 2:3</div>
+      <div class="toast-actions">
+        <button id="btn-toast-read" type="button" class="btn btn-gold btn-xs">Read This Column</button>
+      </div>
+    </div>
+
+    <!-- Left Collapsible Navigation Drawer -->
+    <aside id="nav-drawer" class="nav-drawer glass" aria-label="Torah Navigation">
+      <div class="drawer-section">
+        <div class="section-label">Five Books of Moses</div>
+        <div id="book-tabs" class="book-tabs" role="tablist"></div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="section-label">Jump to Chapter &amp; Verse</div>
+        <div class="jump-grid">
+          <label class="field">
+            <span>Chapter</span>
+            <select id="select-chapter"></select>
+          </label>
+          <label class="field">
+            <span>Verse</span>
+            <select id="select-verse"></select>
+          </label>
+          <button id="btn-jump-verse" type="button" class="btn btn-gold">Go</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="section-label-row">
+          <span class="section-label">54 Parshiyot</span>
+          <input id="parsha-search" type="search" class="input-search" placeholder="Filter parsha…" aria-label="Filter parshiyot" />
+        </div>
+        <div id="parsha-list" class="parsha-list" role="listbox" aria-label="Parshiyot list"></div>
+      </div>
+
+      <div class="drawer-section scroll-stats">
+        <div id="scroll-stats-text">5 Books · 54 Parshiyot · 304,801 Letters · 42 Lines/Column</div>
+      </div>
+    </aside>
+
+    <!-- Bottom Floating Scroll & Hebrew Voice Bar -->
+    <footer class="bottom-dock glass">
+      <!-- Scroll Unroll / Roll Row -->
+      <div class="scroll-row">
+        <button id="btn-roll-prev" type="button" class="btn btn-ghost btn-sm" title="Roll back toward Genesis (Right-to-Left)">
+          ‹ Prev Col
+        </button>
+        <div class="scrubber-wrap">
+          <input id="column-slider" type="range" min="0" max="244" step="0.01" value="0" aria-label="Unroll scroll position across columns" />
+          <div class="scrubber-labels">
+            <span>בראשית (Col 1)</span>
+            <span id="scrubber-current">Column 1 / 245</span>
+            <span>דברים (End)</span>
+          </div>
+        </div>
+        <button id="btn-roll-next" type="button" class="btn btn-ghost btn-sm" title="Unroll forward toward Deuteronomy">
+          Next Col ›
+        </button>
+      </div>
+
+      <!-- Hebrew Voice & Reading Row -->
+      <div class="voice-row">
+        <div class="voice-controls">
+          <button id="btn-voice-toggle" type="button" class="btn btn-ghost btn-sm active" aria-pressed="true" title="Toggle Hebrew voice audio on/off">
+            Voice: On
+          </button>
+          <button id="btn-play-pause" type="button" class="btn btn-gold btn-sm" title="Play or Pause Hebrew reading (Space)">
+            ▶ Play
+          </button>
+          <button id="btn-read-parsha" type="button" class="btn btn-secondary btn-sm" title="Read the entire current Parsha aloud">
+            Read Parsha
+          </button>
+          <button id="btn-read-selection" type="button" class="btn btn-secondary btn-sm" title="Read the selected verse / column">
+            Read Selection
+          </button>
+          <label class="speed-control" title="Hebrew reading speed">
+            <span>Speed</span>
+            <input id="speed-slider" type="range" min="0.55" max="1.6" step="0.05" value="0.90" />
+            <span id="speed-val">0.90×</span>
+          </label>
+        </div>
+
+        <div class="reading-ticker">
+          <div id="voice-fallback-banner" class="voice-fallback hidden" role="status"></div>
+          <div id="active-verse-ref" class="verse-ref">Genesis 1:1</div>
+          <div id="active-verse-text" class="verse-he" lang="he" dir="rtl"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
